@@ -14,8 +14,6 @@ import { truncateQuery, resolveWebSocketImplementation, hasBuiltInWebSocket } fr
 // Source: https://nodejs.org/api/events.html#emittersetmaxlistenersn
 const EVENT_EMITTER_MAX_LISTENERS_DEFAULT = 10;
 
-const WS = resolveWebSocketImplementation();
-
 export class WsConnection implements IJsonRpcConnection {
   public events = new EventEmitter();
 
@@ -87,7 +85,7 @@ export class WsConnection implements IJsonRpcConnection {
 
   // ---------- Private ----------------------------------------------- //
 
-  private register(url = this.url): Promise<WebSocket> {
+  private async register(url = this.url): Promise<WebSocket> {
     if (!isWsUrl(url)) {
       throw new Error(`Provided URL is not compatible with WebSocket connection: ${url}`);
     }
@@ -115,6 +113,14 @@ export class WsConnection implements IJsonRpcConnection {
     }
     this.url = url;
     this.registering = true;
+
+    let WS: Awaited<ReturnType<typeof resolveWebSocketImplementation>>;
+    try {
+      WS = await resolveWebSocketImplementation();
+    } catch (error) {
+      this.registering = false;
+      throw error;
+    }
 
     return new Promise((resolve, reject) => {
       const opts = !isReactNative() ? { rejectUnauthorized: !isLocalhostUrl(url) } : undefined;

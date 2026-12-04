@@ -1,4 +1,14 @@
-export const resolveWebSocketImplementation = () => {
+// ts-node only loads this ambient module when the source file points at it.
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference path="./ws-module.d.ts" />
+
+type WebSocketConstructor = new (
+  url: string,
+  protocols?: string | string[],
+  options?: { rejectUnauthorized?: boolean },
+) => WebSocket;
+
+export const resolveWebSocketImplementation = async (): Promise<WebSocketConstructor> => {
   if (typeof WebSocket !== "undefined") {
     return WebSocket;
   } else if (typeof global !== "undefined" && typeof global.WebSocket !== "undefined") {
@@ -9,7 +19,12 @@ export const resolveWebSocketImplementation = () => {
     return self.WebSocket;
   }
 
-  return require("ws");
+  // require() is not defined when the ESM build of this file is evaluated.
+  const imported = await import("ws");
+  if (typeof imported.default !== "function") {
+    throw new Error("Could not load a WebSocket implementation");
+  }
+  return imported.default;
 };
 
 export const hasBuiltInWebSocket = () =>
