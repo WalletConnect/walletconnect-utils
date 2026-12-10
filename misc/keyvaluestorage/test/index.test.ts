@@ -58,6 +58,50 @@ describe("KeyValueStorage", () => {
     });
   });
 
+  describe("browser with unavailable IndexedDB", () => {
+    const storageWith = (indexedDb: object) =>
+      new (proxyquire("../src/browser", {
+        // A constructor that returns `indexedDb` (new on an arrow function would throw).
+        "./lib/indexedDb": {
+          IndexedDb: function () {
+            return indexedDb;
+          },
+        },
+      }).KeyValueStorage)();
+
+    const unableToOpen = () =>
+      new DOMException("Unable to open database file on disk", "UnknownError");
+
+    [new ReferenceError("Can't find variable: indexedDB"), unableToOpen()].forEach((error) => {
+      it(`falls back to localStorage when opening fails with "${error.message}"`, async () => {
+        // getItem is the migration's first IndexedDB call, the one that opens the database.
+        const storage = storageWith({ getItem: () => Promise.reject(error) });
+        await storage.setItem(key, value);
+        expect(await storage.getItem(key)).to.eql(value);
+        await storage.removeItem(key);
+      });
+    });
+
+    it("rejects when opening fails with any other error", async () => {
+      const error = new DOMException(
+        "Internal error opening backing store for indexedDB.open.",
+        "UnknownError",
+      );
+      const rejection = new Promise((resolve) => process.once("unhandledRejection", resolve));
+      storageWith({ getItem: () => Promise.reject(error) });
+      expect(await rejection).to.equal(error);
+    });
+
+    it("rejects on the same error once IndexedDB is open", async () => {
+      const error = unableToOpen();
+      const rejection = new Promise((resolve) => process.once("unhandledRejection", resolve));
+      await new BrowserStorage().setItem("wc@2:migrated", 1);
+      storageWith({ getItem: async () => undefined, setItem: () => Promise.reject(error) });
+      expect(await rejection).to.equal(error);
+      await new BrowserStorage().removeItem("wc@2:migrated");
+    });
+  });
+
   describe("react-native", () => {
     before(async () => {
       storage = new ReactNativeStorage();
