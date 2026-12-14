@@ -42,3 +42,36 @@ export class IKeyValueStorage {
   public removeItem(key: string): Promise<void>;
 }
 ```
+
+### Reading mixed entries
+
+`getEntries()` returns every entry, even when values have different shapes. The generic
+argument only changes the TypeScript return type; it does not validate or filter values.
+For a mixed store, use `getEntries<unknown>()` and narrow each value before reading it:
+
+```typescript
+import type { IKeyValueStorage } from "@walletconnect/keyvaluestorage";
+
+type User = { name: string; age: number };
+
+function isUser(value: unknown): value is User {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    "age" in value &&
+    typeof value.age === "number"
+  );
+}
+
+async function getUsers(storage: IKeyValueStorage): Promise<[string, User][]> {
+  const users: [string, User][] = [];
+  for (const [key, value] of await storage.getEntries<unknown>()) {
+    if (isUser(value)) {
+      users.push([key, value]);
+    }
+  }
+  return users;
+}
+```
